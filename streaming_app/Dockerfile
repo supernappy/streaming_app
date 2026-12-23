@@ -34,5 +34,8 @@ USER nextjs
 # Expose port
 EXPOSE 3001
 
-# Start the application
-CMD ["npm", "start"]
+# Start the application — production start: the API server workspace
+# directly (node src/index.js). The repo root "npm start" resolves to
+# start:dev (a dev orchestrator that also launches the React client);
+# it is not a production start path. See MIGRATION-LOG.md.
+CMD ["node", "server/src/index.js"]
