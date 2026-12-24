@@ -1,0 +1,844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>OpenStream — your music, your server</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238a6cff'/%3E%3Cpath d='M12 9.5v13a4.5 4.5 0 1 1-2-3.74V11l12-2.5V20a4.5 4.5 0 1 1-2-3.74V10L12 9.5z' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0a0a0f; --surface:#14141d; --surface-2:#1d1d29; --line:#272736;
+    --text:#f5f5f7; --muted:#a9a9ba; --accent:#8a6cff; --accent-strong:#7a58f0;
+    --heart:#ff4d6d; --danger:#ff7070; --ok:#4ade80;
+    --r-s:10px; --r-m:14px; --r-l:20px;
+    --pad:16px; --player-h:76px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; padding:0}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size:16px; line-height:1.45; min-height:100vh;
+    padding-bottom:calc(var(--player-h) + env(safe-area-inset-bottom) + 16px);
+  }
+  button{font:inherit; color:inherit; background:none; border:0; cursor:pointer}
+  input{font:inherit}
+  :focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:6px}
+
+  /* ---------- header ---------- */
+  header{
+    position:sticky; top:0; z-index:30;
+    background:rgba(10,10,15,.92); backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--line);
+    padding-top:env(safe-area-inset-top);
+  }
+  .bar{max-width:760px; margin:0 auto; padding:12px var(--pad); display:flex; align-items:center; gap:12px}
+  .logo{display:flex; align-items:center; gap:10px; font-weight:800; font-size:1.25rem; letter-spacing:.2px; margin-right:auto}
+  .logo .mark{width:34px; height:34px; border-radius:10px; background:var(--accent); display:grid; place-items:center; flex:none}
+  .logo .mark svg{width:20px; height:20px; fill:#fff}
+  .logo small{display:block; font-size:.72rem; font-weight:600; color:var(--muted); letter-spacing:.4px}
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    min-height:48px; padding:10px 18px; border-radius:999px; font-weight:700;
+    background:var(--surface-2); color:var(--text); border:1px solid var(--line);
+    transition:background .15s ease, transform .1s ease;
+  }
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  .btn.primary:hover{background:var(--accent-strong)}
+  .btn.ghost{background:transparent}
+  .btn svg{width:19px; height:19px; fill:currentColor; flex:none}
+  .btn[disabled]{opacity:.55; cursor:default; transform:none}
+  .who{display:flex; align-items:center; gap:8px; min-width:0}
+  .who .name{font-weight:700; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  @media (max-width:430px){ .who .name{display:none} .btn .lbl{display:none} .btn{padding:10px 13px} }
+
+  /* ---------- layout ---------- */
+  main{max-width:760px; margin:0 auto; padding:16px var(--pad) 8px}
+  .view{display:none}
+  .view.on{display:block}
+
+  /* ---------- search ---------- */
+  .search{display:flex; gap:8px; margin-bottom:16px}
+  .search .field{position:relative; flex:1}
+  .search svg{position:absolute; left:14px; top:50%; transform:translateY(-50%); width:19px; height:19px; fill:var(--muted); pointer-events:none}
+  .search input{
+    width:100%; min-height:48px; padding:10px 44px 10px 42px; border-radius:999px;
+    background:var(--surface); border:1px solid var(--line); color:var(--text);
+  }
+  .search input::placeholder{color:var(--muted)}
+  .search .clear{
+    position:absolute; right:4px; top:50%; transform:translateY(-50%);
+    width:40px; height:40px; border-radius:50%; display:none; place-items:center; color:var(--muted);
+  }
+  .search .clear svg{position:static; transform:none; width:16px; height:16px}
+  .search.hasq .clear{display:grid}
+  .listhead{display:flex; align-items:baseline; gap:10px; margin:4px 2px 10px}
+  .listhead h2{font-size:1.05rem; margin:0}
+  .listhead .count{color:var(--muted); font-size:.85rem}
+
+  /* ---------- track rows ---------- */
+  ul.tracks{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px}
+  li.track{
+    display:flex; align-items:center; gap:12px; padding:10px 12px;
+    background:var(--surface); border:1px solid var(--line); border-radius:var(--r-m);
+  }
+  li.track.playing{border-color:var(--accent)}
+  .art{width:52px; height:52px; border-radius:var(--r-s); flex:none; display:grid; place-items:center;
+    font-weight:800; font-size:1.15rem; color:#fff; overflow:hidden; position:relative}
+  .art img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
+  .meta{min-width:0; flex:1}
+  .meta .t{font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .meta .a{color:var(--muted); font-size:.88rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .meta .s{color:var(--muted); font-size:.78rem; margin-top:2px}
+  .playbtn{
+    width:48px; height:48px; border-radius:50%; flex:none; display:grid; place-items:center;
+    background:var(--accent); color:#fff;
+  }
+  .playbtn svg{width:20px; height:20px; fill:#fff}
+  .playbtn.paused-ind{background:var(--surface-2); border:1px solid var(--line)}
+  .likebtn{width:48px; height:48px; border-radius:50%; flex:none; display:grid; place-items:center; color:var(--muted)}
+  .likebtn svg{width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2}
+  .likebtn.liked{color:var(--heart)}
+  .likebtn.liked svg{fill:var(--heart); stroke:var(--heart)}
+
+  /* ---------- states ---------- */
+  .state{
+    text-align:center; padding:40px 24px; background:var(--surface);
+    border:1px dashed var(--line); border-radius:var(--r-l); color:var(--muted);
+  }
+  .state .big{width:56px; height:56px; margin:0 auto 12px; border-radius:16px; background:var(--surface-2); display:grid; place-items:center}
+  .state .big svg{width:28px; height:28px; fill:var(--accent)}
+  .state h3{color:var(--text); margin:0 0 6px; font-size:1.1rem}
+  .state p{margin:0 auto 16px; max-width:38ch}
+  .skel{display:flex; flex-direction:column; gap:8px}
+  .skel .row{height:74px; border-radius:var(--r-m); background:linear-gradient(100deg,var(--surface) 40%,var(--surface-2) 50%,var(--surface) 60%); background-size:200% 100%; animation:sh 1.2s infinite}
+  @keyframes sh{to{background-position:-200% 0}}
+  .errbar{
+    display:none; align-items:center; gap:10px; padding:12px 14px; margin-bottom:12px;
+    background:#2a1420; border:1px solid #5b2340; border-radius:var(--r-m); color:#ffd7e2; font-size:.92rem;
+  }
+  .errbar.on{display:flex}
+  .errbar button{margin-left:auto; font-weight:700; color:#fff; text-decoration:underline; min-height:40px}
+  .offlinebar{
+    display:none; padding:10px 14px; margin-bottom:12px; border-radius:var(--r-m);
+    background:#26240f; border:1px solid #57531f; color:#f2ecc8; font-size:.9rem;
+  }
+  .offlinebar.on{display:block}
+  .morewrap{text-align:center; margin:16px 0 4px}
+
+  /* ---------- cards / forms ---------- */
+  .card{background:var(--surface); border:1px solid var(--line); border-radius:var(--r-l); padding:20px; max-width:440px; margin:8px auto 0}
+  .card h2{margin:0 0 4px; font-size:1.3rem}
+  .card .sub{color:var(--muted); margin:0 0 16px; font-size:.92rem}
+  .tabs{display:flex; background:var(--surface-2); border-radius:999px; padding:4px; margin-bottom:18px}
+  .tabs button{flex:1; min-height:44px; border-radius:999px; font-weight:700; color:var(--muted)}
+  .tabs button.sel{background:var(--accent); color:#fff}
+  .notice{display:none; padding:10px 12px; border-radius:var(--r-s); background:#1c2440; border:1px solid #33477e; color:#dbe4ff; font-size:.9rem; margin-bottom:14px}
+  .notice.on{display:block}
+  label.f{display:block; margin-bottom:14px}
+  label.f span{display:block; font-size:.85rem; font-weight:700; margin-bottom:6px}
+  label.f input, label.f select{
+    width:100%; min-height:48px; padding:10px 12px; border-radius:var(--r-s);
+    background:var(--bg); border:1px solid var(--line); color:var(--text);
+  }
+  .ferr{display:none; color:var(--danger); font-size:.9rem; margin:0 0 12px}
+  .ferr.on{display:block}
+  .card .btn{width:100%}
+  .backrow{margin-bottom:12px}
+  .backrow button{color:var(--muted); font-weight:700; min-height:44px; padding:6px 4px}
+  input[type="file"]{padding:10px 12px}
+  .fname{color:var(--muted); font-size:.85rem; margin-top:6px; word-break:break-all}
+
+  /* ---------- player ---------- */
+  #player{
+    position:fixed; left:0; right:0; bottom:0; z-index:40; display:none;
+    background:rgba(18,18,27,.97); border-top:1px solid var(--line);
+    padding:10px var(--pad) calc(10px + env(safe-area-inset-bottom));
+  }
+  #player.on{display:block}
+  .prow{max-width:760px; margin:0 auto; display:flex; align-items:center; gap:12px}
+  .prow .art{width:48px; height:48px}
+  .prow .meta .t{font-size:.98rem}
+  .pctl{display:flex; align-items:center; gap:4px}
+  .seekrow{max-width:760px; margin:8px auto 0; display:flex; align-items:center; gap:10px; color:var(--muted); font-size:.78rem}
+  .seekrow input[type=range]{flex:1; accent-color:var(--accent); height:28px}
+  .perr{display:none; max-width:760px; margin:6px auto 0; color:var(--danger); font-size:.85rem}
+  .perr.on{display:block}
+
+  /* ---------- toast ---------- */
+  #toast{
+    position:fixed; left:50%; bottom:calc(var(--player-h) + env(safe-area-inset-bottom) + 28px);
+    transform:translateX(-50%) translateY(20px); z-index:60; max-width:min(92vw,480px);
+    background:var(--surface-2); border:1px solid var(--line); color:var(--text);
+    padding:12px 16px; border-radius:999px; font-size:.92rem; font-weight:600;
+    opacity:0; pointer-events:none; transition:opacity .2s ease, transform .2s ease;
+    box-shadow:0 8px 30px rgba(0,0,0,.5); text-align:center;
+  }
+  #toast.on{opacity:1; transform:translateX(-50%) translateY(0)}
+  #toast.err{border-color:#5b2340; color:#ffd7e2}
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation:none !important; transition:none !important}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="bar">
+    <div class="logo">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></span>
+      <span>OpenStream<small>YOUR MUSIC · YOUR SERVER</small></span>
+    </div>
+    <button class="btn" id="uploadBtn" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/></svg>
+      <span class="lbl">Upload</span>
+    </button>
+    <div class="who" id="whoArea">
+      <button class="btn primary" id="loginBtn" type="button">Log in</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ======== CATALOG VIEW ======== -->
+  <section class="view on" id="view-home" aria-label="Music library">
+    <div class="offlinebar" id="offlineBar">You're offline. The library may be out of date, and playback needs a connection.</div>
+    <form class="search" id="searchForm" role="search">
+      <div class="field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <input id="searchInput" type="search" placeholder="Search tracks, artists, albums…" aria-label="Search the library" autocomplete="off">
+        <button class="clear" id="searchClear" type="button" aria-label="Clear search">
+          <svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+    </form>
+
+    <div class="errbar" id="catalogErr" role="alert">
+      <span id="catalogErrText">The library couldn't be loaded.</span>
+      <button type="button" id="catalogRetry">Retry</button>
+    </div>
+
+    <div class="listhead">
+      <h2 id="listTitle">Library</h2>
+      <span class="count" id="listCount"></span>
+    </div>
+
+    <div class="skel" id="catalogSkeleton" aria-hidden="true">
+      <div class="row"></div><div class="row"></div><div class="row"></div>
+    </div>
+
+    <div class="state" id="catalogEmpty" hidden>
+      <div class="big"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
+      <h3 id="emptyTitle">Nothing here yet</h3>
+      <p id="emptyText">This library is empty. Upload the first track and it will play right here.</p>
+      <button class="btn primary" id="emptyUploadBtn" type="button">Upload the first track</button>
+    </div>
+
+    <ul class="tracks" id="trackList"></ul>
+    <div class="morewrap" id="moreWrap" hidden>
+      <button class="btn" id="moreBtn" type="button">Load more</button>
+    </div>
+  </section>
+
+  <!-- ======== AUTH VIEW ======== -->
+  <section class="view" id="view-auth" aria-label="Log in or create account">
+    <div class="backrow"><button type="button" id="authBack">← Back to library</button></div>
+    <div class="card">
+      <h2 id="authTitle">Welcome back</h2>
+      <p class="sub" id="authSub">Log in to like and upload tracks.</p>
+      <div class="notice" id="authNotice" role="status"></div>
+      <div class="tabs" role="tablist" aria-label="Log in or register">
+        <button type="button" id="tabLogin" class="sel" role="tab" aria-selected="true">Log in</button>
+        <button type="button" id="tabRegister" role="tab" aria-selected="false">Create account</button>
+      </div>
+      <form id="authForm" novalidate>
+        <label class="f" id="usernameField" hidden>
+          <span>Username</span>
+          <input id="authUsername" type="text" autocomplete="username" minlength="3" maxlength="30" placeholder="3–30 characters">
+        </label>
+        <label class="f">
+          <span>Email</span>
+          <input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com">
+        </label>
+        <label class="f">
+          <span>Password</span>
+          <input id="authPassword" type="password" autocomplete="current-password" required placeholder="At least 6 characters">
+        </label>
+        <p class="ferr" id="authErr" role="alert"></p>
+        <button class="btn primary" id="authSubmit" type="submit">Log in</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ======== UPLOAD VIEW ======== -->
+  <section class="view" id="view-upload" aria-label="Upload a track">
+    <div class="backrow"><button type="button" id="uploadBack">← Back to library</button></div>
+    <div class="card">
+      <h2>Add a track</h2>
+      <p class="sub">Pick an audio file (MP3, WAV, FLAC, AAC or OGG, up to 100&nbsp;MB). It lands in the library as soon as the upload finishes.</p>
+      <form id="uploadForm" novalidate>
+        <label class="f">
+          <span>Audio file</span>
+          <input id="upFile" type="file" accept="audio/*,.mp3,.wav,.flac,.aac,.ogg" required>
+          <span class="fname" id="upFileName"></span>
+        </label>
+        <label class="f">
+          <span>Title</span>
+          <input id="upTitle" type="text" placeholder="Song title (or we'll read it from the file)">
+        </label>
+        <label class="f">
+          <span>Artist</span>
+          <input id="upArtist" type="text" placeholder="Artist name">
+        </label>
+        <label class="f">
+          <span>Album <span style="color:var(--muted); font-weight:400">(optional)</span></span>
+          <input id="upAlbum" type="text" placeholder="Album">
+        </label>
+        <label class="f">
+          <span>Genre <span style="color:var(--muted); font-weight:400">(optional)</span></span>
+          <input id="upGenre" type="text" placeholder="Genre">
+        </label>
+        <p class="ferr" id="uploadErr" role="alert"></p>
+        <button class="btn primary" id="uploadSubmit" type="submit">Upload track</button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<!-- ======== PLAYER ======== -->
+<div id="player" role="region" aria-label="Now playing">
+  <div class="prow">
+    <div class="art" id="pArt" aria-hidden="true">♪</div>
+    <div class="meta">
+      <div class="t" id="pTitle">—</div>
+      <div class="a" id="pArtist">—</div>
+    </div>
+    <div class="pctl">
+      <button class="likebtn" id="pLike" type="button" aria-label="Like this track" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.9-10-9.2C.4 8.9 2.3 5 5.9 5c2 0 3.4 1.1 4.1 2.3h4c.7-1.2 2.1-2.3 4.1-2.3 3.6 0 5.5 3.9 3.9 6.8C19.5 16.1 12 21 12 21z" transform="scale(0.92) translate(1,0)"/></svg>
+      </button>
+      <button class="playbtn" id="pToggle" type="button" aria-label="Play or pause">
+        <svg id="pToggleIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="likebtn" id="pClose" type="button" aria-label="Close player">
+        <svg viewBox="0 0 24 24" style="fill:currentColor; stroke:none" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="seekrow">
+    <span id="tCur">0:00</span>
+    <input type="range" id="seek" min="0" max="0" step="0.1" value="0" aria-label="Seek">
+    <span id="tDur">0:00</span>
+  </div>
+  <p class="perr" id="pErr" role="alert"></p>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<audio id="audio" preload="none"></audio>
+
+<script>
+'use strict';
+/* ================= state ================= */
+var state = {
+  user: null, token: null,
+  tracks: [], page: 1, pages: 1, query: '',
+  liked: {},            // trackId -> true
+  currentId: null,      // track id loaded in the player
+  authMode: 'login',    // or 'register'
+  authNext: null        // 'like' | 'upload' | null — why we asked for login
+};
+var LS_TOKEN = 'openstream_token', LS_USER = 'openstream_user';
+try {
+  state.token = localStorage.getItem(LS_TOKEN) || null;
+  var savedUser = localStorage.getItem(LS_USER);
+  if (savedUser) state.user = JSON.parse(savedUser);
+} catch (e) { /* storage unavailable — session-only */ }
+
+var $ = function (id) { return document.getElementById(id); };
+var audio = $('audio');
+
+/* ================= helpers ================= */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function fmtDur(sec) {
+  if (sec == null || isNaN(sec) || !isFinite(sec)) return '—';
+  sec = Math.max(0, Math.round(sec));
+  var m = Math.floor(sec / 60), s = sec % 60;
+  return m + ':' + (s < 10 ? '0' : '') + s;
+}
+function artColor(seed) {
+  var hues = [258, 210, 160, 20, 330, 190, 130, 280];
+  var h = 0; seed = String(seed || '');
+  for (var i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) % 997;
+  return hues[h % hues.length];
+}
+function streamUrl(track) {
+  // Stored file_url values can point at a dev host (e.g. http://localhost:5002/…).
+  // The bytes are served from this origin under /uploads/…, so keep only the path.
+  var u = track.file_url || '';
+  var i = u.indexOf('/uploads/');
+  if (i >= 0) return window.location.origin + u.slice(i);
+  if (track.hls_url) return track.hls_url;
+  return u;
+}
+var toastTimer = null;
+function toast(msg, isErr) {
+  var t = $('toast');
+  t.textContent = msg;
+  t.className = isErr ? 'on err' : 'on';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.className = ''; }, 3400);
+}
+
+/* ================= API ================= */
+function api(path, opts) {
+  opts = opts || {};
+  var headers = {};
+  if (opts.headers) for (var k in opts.headers) headers[k] = opts.headers[k];
+  if (state.token && opts.auth !== false) headers['Authorization'] = 'Bearer ' + state.token;
+  var body = opts.body;
+  if (body && typeof body === 'object' && !(body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(body);
+  }
+  return fetch(path, { method: opts.method || 'GET', headers: headers, body: body })
+    .then(function (res) {
+      return res.text().then(function (text) {
+        var data = null;
+        try { data = text ? JSON.parse(text) : null; } catch (e) { /* non-JSON */ }
+        if (!res.ok) {
+          var err = new Error((data && data.error) || ('Request failed (' + res.status + ')'));
+          err.status = res.status;
+          err.data = data;
+          throw err;
+        }
+        return data;
+      });
+    });
+}
+function handleAuthLoss(err) {
+  if (err && err.status === 401 && state.token) {
+    setSession(null, null);
+    toast('Your session expired — log in again.', true);
+    return true;
+  }
+  return false;
+}
+
+/* ================= session ================= */
+function setSession(user, token) {
+  state.user = user; state.token = token;
+  try {
+    if (token) { localStorage.setItem(LS_TOKEN, token); localStorage.setItem(LS_USER, JSON.stringify(user)); }
+    else { localStorage.removeItem(LS_TOKEN); localStorage.removeItem(LS_USER); }
+  } catch (e) { /* ignore */ }
+  renderWho();
+  if (user) loadFavorites(); else { state.liked = {}; renderTracks(); syncPlayerLike(); }
+}
+function renderWho() {
+  var area = $('whoArea');
+  if (state.user) {
+    area.innerHTML = '';
+    var name = document.createElement('span');
+    name.className = 'name'; name.textContent = state.user.username || state.user.email || '';
+    var out = document.createElement('button');
+    out.className = 'btn ghost'; out.type = 'button'; out.textContent = 'Log out';
+    out.setAttribute('aria-label', 'Log out');
+    out.addEventListener('click', logout);
+    area.appendChild(name); area.appendChild(out);
+  } else {
+    area.innerHTML = '<button class="btn primary" id="loginBtn" type="button">Log in</button>';
+    $('loginBtn').addEventListener('click', function () { openAuth('login', null); });
+  }
+}
+function logout() {
+  stopPlayback();
+  api('/api/auth/logout', { method: 'POST', auth: false }).catch(function () { /* stateless — ignore */ });
+  setSession(null, null);
+  toast('Logged out.');
+}
+
+/* ================= views ================= */
+function show(view) {
+  var ids = ['view-home', 'view-auth', 'view-upload'];
+  ids.forEach(function (id) { $(id).classList.toggle('on', id === 'view-' + view); });
+  window.scrollTo(0, 0);
+}
+function openAuth(mode, next) {
+  state.authMode = mode; state.authNext = next || null;
+  syncAuthTabs();
+  var notice = $('authNotice');
+  if (next === 'upload') { notice.textContent = 'Log in (or create an account) to upload a track.'; notice.className = 'notice on'; }
+  else if (next === 'like') { notice.textContent = 'Log in (or create an account) to like tracks.'; notice.className = 'notice on'; }
+  else { notice.textContent = ''; notice.className = 'notice'; }
+  $('authErr').className = 'ferr'; $('authErr').textContent = '';
+  show('auth');
+}
+function syncAuthTabs() {
+  var login = state.authMode === 'login';
+  $('tabLogin').className = login ? 'sel' : '';
+  $('tabRegister').className = login ? '' : 'sel';
+  $('tabLogin').setAttribute('aria-selected', login ? 'true' : 'false');
+  $('tabRegister').setAttribute('aria-selected', login ? 'false' : 'true');
+  $('usernameField').hidden = login;
+  $('authTitle').textContent = login ? 'Welcome back' : 'Create your account';
+  $('authSub').textContent = login ? 'Log in to like and upload tracks.' : 'A username, an email, and a password — that is all it takes.';
+  $('authSubmit').textContent = login ? 'Log in' : 'Create account';
+  $('authPassword').setAttribute('autocomplete', login ? 'current-password' : 'new-password');
+}
+
+/* ================= catalog ================= */
+function loadCatalog() {
+  $('catalogSkeleton').style.display = '';
+  $('catalogErr').className = 'errbar';
+  $('catalogEmpty').hidden = true;
+  var path = state.query
+    ? '/api/search?type=tracks&limit=50&q=' + encodeURIComponent(state.query)
+    : '/api/tracks?page=' + state.page + '&limit=50';
+  api(path, { auth: false }).then(function (data) {
+    $('catalogSkeleton').style.display = 'none';
+    if (state.query) {
+      state.tracks = (data && data.results && data.results.tracks) || [];
+      state.pages = 1;
+    } else if (state.page === 1) {
+      state.tracks = (data && data.tracks) || [];
+      state.pages = (data && data.pagination && data.pagination.pages) || 1;
+    } else {
+      state.tracks = state.tracks.concat((data && data.tracks) || []);
+    }
+    $('listTitle').textContent = state.query ? 'Results' : 'Library';
+    $('listCount').textContent = state.tracks.length
+      ? state.tracks.length + (state.tracks.length === 1 ? ' track' : ' tracks') : '';
+    $('moreWrap').hidden = !(state.page < state.pages);
+    renderTracks();
+  }).catch(function (err) {
+    $('catalogSkeleton').style.display = 'none';
+    $('catalogErrText').textContent = 'The library couldn\'t be loaded. Check your connection and try again.';
+    $('catalogErr').className = 'errbar on';
+  });
+}
+function renderTracks() {
+  var list = $('trackList');
+  list.innerHTML = '';
+  var empty = state.tracks.length === 0;
+  $('catalogEmpty').hidden = !empty;
+  if (empty) {
+    $('emptyTitle').textContent = state.query ? 'No matches' : 'Nothing here yet';
+    $('emptyText').textContent = state.query
+      ? 'No tracks match "' + state.query + '". Try another search, or upload it yourself.'
+      : 'This library is empty. Upload the first track and it will play right here.';
+    $('emptyUploadBtn').textContent = state.query ? 'Upload a track' : 'Upload the first track';
+    return;
+  }
+  state.tracks.forEach(function (t) { list.appendChild(trackRow(t)); });
+}
+function trackRow(t) {
+  var li = document.createElement('li');
+  li.className = 'track' + (String(state.currentId) === String(t.id) ? ' playing' : '');
+  li.dataset.id = t.id;
+
+  var play = document.createElement('button');
+  play.type = 'button';
+  play.className = 'playbtn' + (String(state.currentId) === String(t.id) && !audio.paused ? '' : ' paused-ind');
+  play.setAttribute('aria-label', (String(state.currentId) === String(t.id) && !audio.paused ? 'Pause ' : 'Play ') + (t.title || 'track'));
+  play.innerHTML = (String(state.currentId) === String(t.id) && !audio.paused)
+    ? '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+    : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+  play.addEventListener('click', function () { togglePlay(t); });
+
+  var art = document.createElement('div');
+  art.className = 'art';
+  art.style.background = 'linear-gradient(135deg, hsl(' + artColor(t.title || t.id) + ',70%,45%), hsl(' + ((artColor(t.title || t.id) + 40) % 360) + ',70%,30%))';
+  art.textContent = (t.title || '?').trim().charAt(0).toUpperCase() || '♪';
+  if (t.cover_url) {
+    var img = document.createElement('img');
+    img.src = t.cover_url; img.alt = ''; img.loading = 'lazy';
+    img.addEventListener('error', function () { img.remove(); });
+    art.appendChild(img);
+  }
+
+  var meta = document.createElement('div');
+  meta.className = 'meta';
+  var sub = [];
+  if (t.album) sub.push(t.album);
+  if (t.genre) sub.push(t.genre);
+  meta.innerHTML =
+    '<div class="t">' + esc(t.title || 'Untitled') + '</div>' +
+    '<div class="a">' + esc(t.artist || 'Unknown artist') + '</div>' +
+    '<div class="s">' + esc(sub.join(' · ')) + (sub.length ? ' · ' : '') + fmtDur(t.duration) +
+    ' · ' + (t.play_count || 0) + ((t.play_count === 1) ? ' play' : ' plays') + '</div>';
+
+  var like = document.createElement('button');
+  like.type = 'button';
+  like.className = 'likebtn' + (state.liked[t.id] ? ' liked' : '');
+  like.dataset.likeFor = t.id;
+  like.setAttribute('aria-label', (state.liked[t.id] ? 'Unlike ' : 'Like ') + (t.title || 'track'));
+  like.setAttribute('aria-pressed', state.liked[t.id] ? 'true' : 'false');
+  like.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.9-10-9.2C.4 8.9 2.3 5 5.9 5c2 0 3.4 1.1 4.1 2.3h4c.7-1.2 2.1-2.3 4.1-2.3 3.6 0 5.5 3.9 3.9 6.8C19.5 16.1 12 21 12 21z" transform="scale(0.92) translate(1,0)"/></svg>';
+  like.addEventListener('click', function () { toggleLike(t); });
+
+  li.appendChild(play); li.appendChild(art); li.appendChild(meta); li.appendChild(like);
+  return li;
+}
+function refreshRowStates() {
+  var rows = $('trackList').children;
+  for (var i = 0; i < rows.length; i++) {
+    var id = rows[i].dataset.id;
+    var isCur = String(state.currentId) === String(id);
+    rows[i].classList.toggle('playing', isCur);
+    var btn = rows[i].querySelector('.playbtn');
+    if (btn) {
+      var playing = isCur && !audio.paused;
+      btn.className = 'playbtn' + (playing ? '' : ' paused-ind');
+      btn.innerHTML = playing
+        ? '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>'
+        : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+    }
+  }
+}
+
+/* ================= favorites / likes ================= */
+function loadFavorites() {
+  if (!state.token) return;
+  api('/api/users/favorites').then(function (data) {
+    state.liked = {};
+    ((data && data.favorites) || []).forEach(function (t) { state.liked[t.id] = true; });
+    renderTracks(); syncPlayerLike();
+  }).catch(function (err) { handleAuthLoss(err); });
+}
+function toggleLike(t) {
+  if (!state.user) { openAuth('login', 'like'); return; }
+  var id = t.id;
+  var was = !!state.liked[id];
+  state.liked[id] = !was;
+  paintLike(id); syncPlayerLike();
+  var req = was
+    ? api('/api/users/favorites/' + encodeURIComponent(id), { method: 'DELETE' })
+    : api('/api/users/favorites/' + encodeURIComponent(id), { method: 'POST' });
+  req.then(function () {
+    toast(was ? 'Removed from your likes.' : 'Liked ♥');
+  }).catch(function (err) {
+    if (handleAuthLoss(err)) { state.liked[id] = was; paintLike(id); syncPlayerLike(); return; }
+    if (!was && err.status === 400) { /* already liked server-side — keep local state */ toast('Liked ♥'); return; }
+    state.liked[id] = was; paintLike(id); syncPlayerLike();
+    toast('That didn\'t save — try again.', true);
+  });
+}
+function paintLike(id) {
+  var btns = document.querySelectorAll('[data-like-for="' + id + '"]');
+  for (var i = 0; i < btns.length; i++) {
+    btns[i].classList.toggle('liked', !!state.liked[id]);
+    btns[i].setAttribute('aria-pressed', state.liked[id] ? 'true' : 'false');
+  }
+}
+
+/* ================= player ================= */
+function currentTrack() {
+  for (var i = 0; i < state.tracks.length; i++)
+    if (String(state.tracks[i].id) === String(state.currentId)) return state.tracks[i];
+  return null;
+}
+function togglePlay(t) {
+  if (String(state.currentId) === String(t.id) && audio.src) {
+    if (audio.paused) audio.play().catch(reportPlayError); else audio.pause();
+    return;
+  }
+  startTrack(t);
+}
+function startTrack(t) {
+  state.currentId = t.id;
+  $('pErr').className = 'perr'; $('pErr').textContent = '';
+  $('pTitle').textContent = t.title || 'Untitled';
+  $('pArtist').textContent = t.artist || 'Unknown artist';
+  var art = $('pArt');
+  art.style.background = 'linear-gradient(135deg, hsl(' + artColor(t.title || t.id) + ',70%,45%), hsl(' + ((artColor(t.title || t.id) + 40) % 360) + ',70%,30%))';
+  art.textContent = (t.title || '?').trim().charAt(0).toUpperCase() || '♪';
+  $('player').classList.add('on');
+  syncPlayerLike();
+  audio.src = streamUrl(t);
+  audio.play().catch(reportPlayError);
+  refreshRowStates();
+  api('/api/tracks/' + encodeURIComponent(t.id) + '/play', { method: 'POST', auth: false })
+    .then(function (data) {
+      if (data && data.track) {
+        for (var i = 0; i < state.tracks.length; i++)
+          if (String(state.tracks[i].id) === String(t.id)) state.tracks[i].play_count = data.track.play_count;
+        renderTracks();
+      }
+    }).catch(function () { /* play count is best-effort */ });
+}
+function reportPlayError() {
+  $('pErr').textContent = 'This track\'s audio couldn\'t be loaded. Its file may be missing from the server.';
+  $('pErr').className = 'perr on';
+  refreshRowStates(); syncToggleIcon();
+}
+function stopPlayback() {
+  audio.pause();
+  audio.removeAttribute('src');
+  audio.load();
+  state.currentId = null;
+  $('player').classList.remove('on');
+  refreshRowStates();
+}
+function syncToggleIcon() {
+  $('pToggleIcon').innerHTML = audio.paused
+    ? '<path d="M8 5v14l11-7z"/>'
+    : '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+}
+function syncPlayerLike() {
+  var on = state.currentId != null && !!state.liked[state.currentId];
+  $('pLike').classList.toggle('liked', on);
+  $('pLike').setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+audio.addEventListener('play', function () { syncToggleIcon(); refreshRowStates(); });
+audio.addEventListener('pause', function () { syncToggleIcon(); refreshRowStates(); });
+audio.addEventListener('error', function () { if (state.currentId != null && audio.src) reportPlayError(); });
+audio.addEventListener('loadedmetadata', function () {
+  $('seek').max = isFinite(audio.duration) ? audio.duration : 0;
+  $('tDur').textContent = fmtDur(audio.duration);
+});
+audio.addEventListener('timeupdate', function () {
+  if (document.activeElement !== $('seek')) $('seek').value = audio.currentTime || 0;
+  $('tCur').textContent = fmtDur(audio.currentTime);
+});
+audio.addEventListener('ended', function () {
+  var idx = -1;
+  for (var i = 0; i < state.tracks.length; i++)
+    if (String(state.tracks[i].id) === String(state.currentId)) idx = i;
+  if (idx >= 0 && idx + 1 < state.tracks.length) startTrack(state.tracks[idx + 1]);
+  else { syncToggleIcon(); refreshRowStates(); }
+});
+$('seek').addEventListener('input', function () {
+  if (isFinite(audio.duration)) { audio.currentTime = parseFloat($('seek').value); $('tCur').textContent = fmtDur(audio.currentTime); }
+});
+$('pToggle').addEventListener('click', function () {
+  var t = currentTrack(); if (!t) return;
+  togglePlay(t);
+});
+$('pClose').addEventListener('click', stopPlayback);
+$('pLike').addEventListener('click', function () {
+  var t = currentTrack(); if (t) toggleLike(t);
+});
+
+/* ================= auth form ================= */
+$('tabLogin').addEventListener('click', function () { state.authMode = 'login'; syncAuthTabs(); });
+$('tabRegister').addEventListener('click', function () { state.authMode = 'register'; syncAuthTabs(); });
+$('authBack').addEventListener('click', function () { show('home'); });
+$('authForm').addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  var email = $('authEmail').value.trim();
+  var password = $('authPassword').value;
+  var username = $('authUsername').value.trim();
+  var errBox = $('authErr');
+  errBox.className = 'ferr'; errBox.textContent = '';
+  if (!email) { errBox.textContent = 'Enter your email.'; errBox.className = 'ferr on'; return; }
+  if (!password) { errBox.textContent = 'Enter your password.'; errBox.className = 'ferr on'; return; }
+  if (state.authMode === 'register' && !username) { errBox.textContent = 'Pick a username (3–30 characters).'; errBox.className = 'ferr on'; return; }
+  var btn = $('authSubmit');
+  btn.disabled = true; btn.textContent = state.authMode === 'login' ? 'Logging in…' : 'Creating account…';
+  var path = state.authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+  var body = state.authMode === 'login' ? { email: email, password: password } : { email: email, password: password, username: username };
+  api(path, { method: 'POST', body: body, auth: false }).then(function (data) {
+    btn.disabled = false; syncAuthTabs();
+    setSession(data.user, data.token);
+    toast(state.authMode === 'login' ? 'Welcome back, ' + (data.user.username || '') + '.' : 'Account created — welcome to OpenStream.');
+    var next = state.authNext; state.authNext = null;
+    if (next === 'upload') show('upload'); else show('home');
+    loadCatalog();
+  }).catch(function (err) {
+    btn.disabled = false; syncAuthTabs();
+    errBox.textContent = err.message || 'Something went wrong — try again.';
+    errBox.className = 'ferr on';
+  });
+});
+
+/* ================= upload ================= */
+function openUpload() {
+  if (!state.user) { openAuth('login', 'upload'); return; }
+  show('upload');
+}
+$('uploadBtn').addEventListener('click', openUpload);
+$('emptyUploadBtn').addEventListener('click', openUpload);
+$('uploadBack').addEventListener('click', function () { show('home'); });
+$('upFile').addEventListener('change', function () {
+  var f = $('upFile').files[0];
+  $('upFileName').textContent = f ? f.name + ' · ' + (f.size / (1024 * 1024)).toFixed(2) + ' MB' : '';
+  if (f && !$('upTitle').value) $('upTitle').value = f.name.replace(/\.[^.]+$/, '');
+});
+$('uploadForm').addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  var errBox = $('uploadErr');
+  errBox.className = 'ferr'; errBox.textContent = '';
+  var file = $('upFile').files[0];
+  if (!file) { errBox.textContent = 'Choose an audio file first.'; errBox.className = 'ferr on'; return; }
+  var fd = new FormData();
+  fd.append('audio', file);
+  var title = $('upTitle').value.trim(); if (title) fd.append('title', title);
+  var artist = $('upArtist').value.trim(); if (artist) fd.append('artist', artist);
+  var album = $('upAlbum').value.trim(); if (album) fd.append('album', album);
+  var genre = $('upGenre').value.trim(); if (genre) fd.append('genre', genre);
+  var btn = $('uploadSubmit');
+  btn.disabled = true; btn.textContent = 'Uploading…';
+  api('/api/tracks', { method: 'POST', body: fd }).then(function (data) {
+    btn.disabled = false; btn.textContent = 'Upload track';
+    $('uploadForm').reset(); $('upFileName').textContent = '';
+    var title2 = (data && data.track && data.track.title) || title || 'Your track';
+    state.query = ''; $('searchInput').value = ''; $('searchForm').classList.remove('hasq');
+    state.page = 1;
+    show('home');
+    loadCatalog();
+    toast('Uploaded — "' + title2 + '" is live in the library.');
+  }).catch(function (err) {
+    btn.disabled = false; btn.textContent = 'Upload track';
+    if (handleAuthLoss(err)) { openAuth('login', 'upload'); return; }
+    errBox.textContent = err.message || 'Upload failed — try again.';
+    errBox.className = 'ferr on';
+  });
+});
+
+/* ================= search ================= */
+var searchTimer = null;
+$('searchForm').addEventListener('submit', function (ev) { ev.preventDefault(); });
+$('searchInput').addEventListener('input', function () {
+  var q = $('searchInput').value.trim();
+  $('searchForm').classList.toggle('hasq', !!q);
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(function () {
+    if (q !== state.query) { state.query = q; state.page = 1; loadCatalog(); }
+  }, 300);
+});
+$('searchClear').addEventListener('click', function () {
+  $('searchInput').value = '';
+  $('searchForm').classList.remove('hasq');
+  if (state.query) { state.query = ''; state.page = 1; loadCatalog(); }
+  $('searchInput').focus();
+});
+$('catalogRetry').addEventListener('click', loadCatalog);
+$('moreBtn').addEventListener('click', function () {
+  if (state.page < state.pages) { state.page++; loadCatalog(); }
+});
+
+/* ================= boot ================= */
+function updateOffline() { $('offlineBar').className = 'offlinebar' + (navigator.onLine ? '' : ' on'); }
+window.addEventListener('online', updateOffline);
+window.addEventListener('offline', updateOffline);
+updateOffline();
+renderWho();
+if (state.token) {
+  api('/api/auth/me').then(function (data) {
+    if (data && data.user) { state.user = data.user; renderWho(); loadFavorites(); }
+  }).catch(function (err) { if (!handleAuthLoss(err)) { /* keep cached user display */ } });
+}
+loadCatalog();
+</script>
+</body>
+</html>

@@ -113,6 +113,11 @@ app.use('/uploads', (req, res, next) => {
   }
 }));
 
+// Web face (front door) — single-page app served from server/public.
+// Registered before the API routes; it only claims paths no route uses
+// (its index.html answers GET / via the handler below).
+app.use(express.static(path.join(__dirname, '../public')));
+
 // API Documentation
 app.use('/docs', swaggerUi.serve, swaggerUi.setup(specs));
 
@@ -145,13 +150,18 @@ app.get('/health', (req, res) => {
   res.json({ status: 'OK', timestamp: new Date().toISOString() });
 });
 
-// Root endpoint
-app.get('/', (req, res) => {
+// API root — the JSON that used to live at / (the web face owns / now)
+app.get('/api', (req, res) => {
   res.json({
     message: 'OpenStream API v1.0.0',
     docs: '/docs',
     health: '/health'
   });
+});
+
+// Root endpoint — the OpenStream web face
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/index.html'));
 });
 
 // Error handling middleware
